@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# orbit - the Nebula OS package manager (themed wrapper around apt)
+set -uo pipefail
+
+C0=$'\e[0m'; CB=$'\e[1;36m'; CP=$'\e[1;35m'; CY=$'\e[1;33m'; CR=$'\e[1;31m'; CG=$'\e[1;32m'
+SUDO=""; [ "$(id -u)" -ne 0 ] && SUDO="sudo"
+export DEBIAN_FRONTEND=noninteractive
+
+say()  { echo -e "${CB}🛰  $*${C0}"; }
+ok()   { echo -e "${CG}✔ $*${C0}"; }
+fail() { echo -e "${CR}✘ $*${C0}" >&2; }
+
+banner() {
+cat <<'EOF'
+      .    *        .       ✦      .   *
+   *   .     ORBIT  ·  Nebula OS    .
+  .      ✦    package manager   *      .
+EOF
+}
+
+countdown() {
+  for i in 3 2 1; do printf "\r${CY}T-minus %s...${C0}" "$i"; sleep 0.4; done
+  printf "\r${CG}🚀 Liftoff!        ${C0}\n"
+}
+
+warp() {  # little starfield animation
+  trap 'tput cnorm; clear; exit 0' INT
+  tput civis; clear
+  local cols=$(tput cols) rows=$(tput lines)
+  for _ in $(seq 1 150); do
+    printf "\e[%d;%dH${CB}%s${C0}" $((RANDOM%rows+1)) $((RANDOM%cols+1)) "$(shuf -n1 -e . '*' ✦ · +)"
+    sleep 0.03
+  done
+  tput cnorm; clear
+}
+
+usage() {
+  banner
+  cat <<EOF
+
+${CP}Usage:${C0} orbit <command> [args]
+
+  ${CB}launch${C0}  <pkg...>   install packages            (apt install)
+  ${CB}deorbit${C0} <pkg...>   remove packages             (apt remove)
+  ${CB}scan${C0}    <term>     search the cosmos           (apt search)
+  ${CB}probe${C0}   <pkg>      inspect a package           (apt show)
+  ${CB}refuel${C0}             refresh package lists       (apt update)
+  ${CB}burn${C0}               full system upgrade         (apt full-upgrade)
+  ${CB}cargo${C0}              list installed packages     (apt list --installed)
+  ${CB}debris${C0}             clean unused packages/cache (autoremove + clean)
+  ${CB}stations${C0}           show configured repos
+  ${CB}warp${C0}               ✦ engage warp drive ✦
+EOF
+}
+
+cmd="${1:-help}"; shift || true
+
+case "$cmd" in
+  launch)   [ $# -ge 1 ] || { fail "Specify cargo to launch."; exit 1; }
+            countdown; say "Loading ${*} into the payload bay..."
+            $SUDO apt-get install -y "$@" && ok "Landed safely in orbit." ;;
+  deorbit)  [ $# -ge 1 ] || { fail "Nothing to deorbit."; exit 1; }
+            say "Deorbiting ${*}..."; $SUDO apt-get remove -y "$@" && ok "Burned up on re-entry." ;;
+  scan)     [ $# -ge 1 ] || { fail "Scan for what?"; exit 1; }
+            say "Scanning the cosmos for '$*'..."; apt-cache search "$@" ;;
+  probe)    [ $# -ge 1 ] || { fail "Probe which object?"; exit 1; }
+            apt-cache show "$1" ;;
+  refuel)   say "Refueling from ground stations..."; $SUDO apt-get update && ok "Tanks full." ;;
+  burn)     say "Igniting main engines..."; $SUDO apt-get full-upgrade -y && ok "Trajectory updated." ;;
+  cargo)    dpkg-query -W -f='${binary:Package}\t${Version}\n' | column -t ;;
+  debris)   say "Clearing space debris..."; $SUDO apt-get autoremove -y && $SUDO apt-get clean && ok "Orbit clear." ;;
+  stations) cat /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null | grep -v '^#' | grep . ;;
+  warp)     warp ;;
+  help|-h|--help|*) usage ;;
+esac
